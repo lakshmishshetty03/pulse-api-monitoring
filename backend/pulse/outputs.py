@@ -117,12 +117,27 @@ class AnalyticsBucket(AnalyticsSummary):
     end: datetime
 
 
+class IncidentMetrics(BaseModel):
+    mttr_s: float | None
+    mttr_sample_count: int
+    mtbf_s: float | None
+    mtbf_sample_count: int
+    open_incident_count: int
+
+
+class AvailabilityObjective(BaseModel):
+    target_pct: float
+    state: Literal["met", "missed", "insufficient_coverage"]
+
+
 class AnalyticsOutput(BaseModel):
     start: datetime
     end: datetime
     bucket_minutes: int
     buckets: list[AnalyticsBucket]
     summary: AnalyticsSummary
+    incidents: IncidentMetrics
+    availability_objective: AvailabilityObjective | None
 
 
 class WindowOutput(BaseModel):

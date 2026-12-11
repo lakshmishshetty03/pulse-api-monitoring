@@ -3,7 +3,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from pulse.analytics import summarize, union_intervals
+from pulse.analytics import availability_objective, incident_metrics, summarize, union_intervals
 from pulse.monitoring import advance, latest_slot
 
 NOW = datetime(2026, 12, 11, tzinfo=UTC)
@@ -78,3 +78,41 @@ def test_coverage_excludes_overlapping_maintenance_and_counts_unknown():
     assert summary["unknown_s"] == 60
     assert summary["coverage"] == 33.333
     assert summary["availability"] == 100
+    assert availability_objective(summary, 99.9)["state"] == "insufficient_coverage"
+
+
+def test_incident_metrics_use_completed_cycles():
+    minute = timedelta(minutes=1)
+    first = SimpleNamespace(
+        first_failure_at=NOW,
+        first_recovery_at=NOW + minute,
+        resolved_at=NOW + 2 * minute,
+        resolution_reason="recovered",
+    )
+    second = SimpleNamespace(
+        first_failure_at=NOW + 3 * minute,
+        first_recovery_at=None,
+        resolved_at=None,
+        resolution_reason=None,
+    )
+    evidence = [
+        (
+            SimpleNamespace(
+                scheduled_at=NOW + value * minute,
+                outcome="pass",
+                maintenance=False,
+                latency_ms=100,
+                reason="expected_response",
+            ),
+            NOW + (value + 1) * minute,
+        )
+        for value in (1, 2)
+    ]
+    metrics = incident_metrics([first, second], evidence, [], NOW, NOW + 5 * minute)
+    assert metrics == {
+        "mttr_s": 60.0,
+        "mttr_sample_count": 1,
+        "mtbf_s": 120.0,
+        "mtbf_sample_count": 1,
+        "open_incident_count": 1,
+    }

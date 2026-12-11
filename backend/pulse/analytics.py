@@ -4,7 +4,7 @@ from itertools import pairwise
 
 from sqlalchemy import select
 
-from .schema import audit, configs, results, windows
+from .schema import audit, configs, incidents, results, windows
 
 
 def union_intervals(intervals):
@@ -93,7 +93,63 @@ def summarize(start, end, observations, exclusions):
     }
 
 
-async def report(session, monitor, start, end, minutes):
+def incident_metrics(episodes, evidence, exclusions, start, end):
+    restorations = [
+        (episode.first_recovery_at - episode.first_failure_at).total_seconds()
+        for episode in episodes
+        if episode.resolution_reason == "recovered"
+        and episode.first_recovery_at is not None
+        and episode.resolved_at is not None
+        and start <= episode.resolved_at < end
+    ]
+    slots = [row.scheduled_at for row, _ in evidence]
+    exclusion_starts = [left for left, _ in exclusions]
+    exclusion_ends = [right for _, right in exclusions]
+    operating_times = []
+    for previous, following in pairwise(episodes):
+        left, right = previous.first_recovery_at, following.first_failure_at
+        if (
+            previous.resolution_reason != "recovered"
+            or left is None
+            or not start <= left < right <= end
+        ):
+            continue
+        observations = evidence[
+            bisect_right(slots, left - timedelta(minutes=15)) : bisect_right(slots, right)
+        ]
+        cycle_exclusions = exclusions[
+            bisect_right(exclusion_ends, left) : bisect_right(exclusion_starts, right)
+        ]
+        sample = summarize(left, right, observations, cycle_exclusions)
+        if sample["up_s"] + sample["down_s"]:
+            operating_times.append(sample["up_s"])
+    return {
+        "mttr_s": round(sum(restorations) / len(restorations), 3) if restorations else None,
+        "mttr_sample_count": len(restorations),
+        "mtbf_s": round(sum(operating_times) / len(operating_times), 3)
+        if operating_times
+        else None,
+        "mtbf_sample_count": len(operating_times),
+        "open_incident_count": sum(
+            episode.resolved_at is None or episode.resolved_at >= end for episode in episodes
+        ),
+    }
+
+
+def availability_objective(summary, target):
+    if target is None:
+        return None
+    known = summary["up_s"] + summary["down_s"]
+    eligible = known + summary["unknown_s"]
+    if not known or not eligible or 100 * known / eligible < 95:
+        return {"target_pct": target, "state": "insufficient_coverage"}
+    return {
+        "target_pct": target,
+        "state": "met" if 100 * summary["up_s"] / known >= target else "missed",
+    }
+
+
+async def report(session, monitor, start, end, minutes, target=None):
     mid = monitor.id
     base = select(results, configs.c.interval_s).join(
         configs,
@@ -179,6 +235,21 @@ async def report(session, monitor, start, end, minutes):
             slot_end = min(slot_end, rows[index + 1].scheduled_at)
         observations.append((row, slot_end))
     slots = [row.scheduled_at for row in rows]
+    episodes = (
+        (
+            await session.execute(
+                select(incidents)
+                .where(
+                    incidents.c.monitor_id == mid,
+                    incidents.c.opened_at < end,
+                    incidents.c.resolved_at.is_(None) | (incidents.c.resolved_at >= start),
+                )
+                .order_by(incidents.c.first_failure_at, incidents.c.id)
+            )
+        )
+        .mappings()
+        .all()
+    )
     output = []
     left = start
     while left < end:
@@ -193,10 +264,13 @@ async def report(session, monitor, start, end, minutes):
             }
         )
         left = right
+    summary = summarize(start, end, observations, intervals)
     return {
         "start": start,
         "end": end,
         "bucket_minutes": minutes,
         "buckets": output,
-        "summary": summarize(start, end, observations, intervals),
+        "summary": summary,
+        "incidents": incident_metrics(episodes, observations, intervals, start, end),
+        "availability_objective": availability_objective(summary, target),
     }

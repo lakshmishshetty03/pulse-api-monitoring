@@ -9,6 +9,9 @@ def test_liveness_and_unreachable_database():
     with TestClient(create_app(settings)) as client:
         assert client.get("/health/live").json() == {"status": "ok"}
         assert client.get("/health/ready").status_code == 503
+        paths = client.get("/openapi.json").json()["paths"]
+        create = paths["/api/v1/workspaces/{wid}/monitors"]["post"]
+        assert any(parameter["name"] == "X-CSRF-Token" for parameter in create["parameters"])
 
 
 def test_hosted_demo_only_exposes_approved_reads():

@@ -26,6 +26,8 @@ The database has immutable config versions, a partial due index, tenant-ordered 
 
 Analytics weights observed durations, clips at schedule changes and maintenance boundaries, and reports downtime, availability, coverage, error rate, and latency percentiles. The public overview uses a bounded check window for the example metrics. The private monitor uses the time-weighted analytics endpoint.
 
+The monitor analytics endpoint also reports sampled MTTR for incidents resolved in the requested window and sampled MTBF for complete operating cycles with known evidence. Pass an optional `availability_target` as a percentage to assess an objective. Pulse requires at least 95% coverage to classify the objective as met or missed.
+
 ## Operating limits
 
 The hosted demo uses one approved origin and read-only API routes. Native setup supports one worker or competing worker processes against the same PostgreSQL database. The portfolio build uses static replay data as a separate mode. The live deployment needs a two-monitor soak before it becomes part of a resume claim. Advanced reporting, arbitrary endpoint registration, private agents, and enterprise escalation are future work.

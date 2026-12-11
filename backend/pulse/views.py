@@ -103,6 +103,7 @@ async def analytics(
     start: Annotated[datetime | None, Query(alias="from")] = None,
     end: Annotated[datetime | None, Query(alias="to")] = None,
     bucket: int = 60,
+    availability_target: Annotated[float | None, Query(gt=0, le=100)] = None,
 ):
     await role_for(session, wid, user.id)
     monitor = await one(
@@ -121,7 +122,7 @@ async def analytics(
         or (end - start) / timedelta(minutes=bucket) > 720
     ):
         fail(422, "range_too_large")
-    return await report(session, monitor, start, end, bucket)
+    return await report(session, monitor, start, end, bucket, availability_target)
 
 
 def incident_query(wid, iid):

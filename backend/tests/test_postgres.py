@@ -183,6 +183,9 @@ def test_claim_recovery_and_result_commit(client, settings, monkeypatch):
 
     # Give the reclaimed slot a full two-check sequence in elapsed schedule time.
     asyncio.run(run(), loop_factory=loop_factory())
+    response = client.get(f"{tenant}/monitors/{mid}/analytics?bucket=60&availability_target=99.9")
+    assert response.status_code == 200, response.text
+    assert response.json()["availability_objective"]["target_pct"] == 99.9
 
 
 def test_public_projection_and_idempotency(client, settings):
