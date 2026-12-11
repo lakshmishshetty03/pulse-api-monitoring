@@ -1,6 +1,6 @@
 import asyncio
 import json
-from datetime import UTC, datetime
+from datetime import timedelta
 from time import monotonic
 
 import httpx
@@ -38,8 +38,9 @@ def passes_assertion(data, assertion):
 
 
 async def probe(client, settings, job, canary_ok):
-    started = datetime.now(UTC)
     timer = monotonic()
+    # Use the same UTC reference as the schedule, even if the worker host's clock differs.
+    started = job["claimed_at"] + timedelta(seconds=timer - job["claim_clock"])
     status = latency = None
 
     def measured(outcome, reason):

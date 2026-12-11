@@ -1,4 +1,4 @@
-import {useId, useRef, type ReactNode} from "react"
+import {useId, useRef, useState, type ReactNode} from "react"
 import {Activity, ArrowDownRight, ArrowUpRight, Check, ChevronDown, CircleAlert, CircleDot, Clock3, Pause, Radio, X} from "lucide-react"
 import {Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis} from "recharts"
 import {ms, shortTime, time, type Event} from "./api"
@@ -30,11 +30,12 @@ export function Loading() {
 }
 export function Modal({trigger, title, children}: {trigger: ReactNode; title: string; children: (close: () => void) => ReactNode}) {
   const dialog = useRef<HTMLDialogElement>(null)
+  const [open, setOpen] = useState(false)
   const id = useId()
-  return <><button className="button primary" onClick={() => dialog.current?.showModal()}>{trigger}</button>
-    <dialog ref={dialog} aria-labelledby={id} className="dialog"><div className="dialog-title"><h2 id={id}>{title}</h2>
+  return <><button className="button primary" onClick={() => {dialog.current?.showModal(); setOpen(true)}}>{trigger}</button>
+    <dialog ref={dialog} aria-labelledby={id} className="dialog" onClose={() => setOpen(false)}><div className="dialog-title"><h2 id={id}>{title}</h2>
       <button className="icon-button" aria-label="Close" onClick={() => dialog.current?.close()}><X size={20}/></button></div>
-      {children(() => dialog.current?.close())}
+      {open && children(() => dialog.current?.close())}
     </dialog></>
 }
 export function SelectLabel({name, children}: {name: string; children: ReactNode}) {

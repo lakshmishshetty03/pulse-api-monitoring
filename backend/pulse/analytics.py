@@ -52,6 +52,8 @@ def summarize(start, end, observations, exclusions):
     latencies = []
     exclusion_ends = [right for _, right in exclusions]
     for row, slot_end in observations:
+        if row.maintenance:
+            continue
         left, right = max(start, row.scheduled_at), min(end, slot_end)
         if left >= right:
             continue
@@ -66,7 +68,7 @@ def summarize(start, end, observations, exclusions):
             down += covered
         elif row.outcome in {"pass", "slow"}:
             up += covered
-        if start <= row.scheduled_at < end and not row.maintenance:
+        if start <= row.scheduled_at < end:
             if row.outcome == "unknown":
                 unknown += 1
                 continue

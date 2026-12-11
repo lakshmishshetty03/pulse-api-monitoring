@@ -13,6 +13,20 @@ from .auth import Identity
 from .contracts import Input, Name, Severity, SeverityInput, WindowInput, WindowPatch
 from .db import db_now
 from .monitoring import append_event
+from .outputs import (
+    AnalyticsOutput,
+    ChannelOutput,
+    CursorPage,
+    DashboardOutput,
+    DeliveryDetails,
+    DeliveryOutput,
+    EventOutput,
+    IncidentOutput,
+    PublicDemo,
+    PublicStatus,
+    StatusPageOutput,
+    WindowOutput,
+)
 from .resources import authorize_write, lock_workspace, monitor_projection, monitor_query, monitored
 from .schema import (
     attempts,
@@ -28,10 +42,6 @@ from .schema import (
     windows,
     workspaces,
 )
-
-from .outputs import (AnalyticsOutput, ChannelOutput, CursorPage, DashboardOutput, DeliveryDetails,
-                      DeliveryOutput, EventOutput, IncidentOutput, PublicDemo, PublicStatus,
-                      StatusPageOutput, WindowOutput)
 
 router = APIRouter()
 
@@ -573,7 +583,9 @@ async def public_data(slug, session, demo=False):
     }
 
 
-@router.get("/public/status-pages/{slug}", response_model=PublicStatus, response_model_exclude_unset=True)
+@router.get(
+    "/public/status-pages/{slug}", response_model=PublicStatus, response_model_exclude_unset=True
+)
 async def public_status(slug: str, request: Request, session: DB):
     request.app.state.rate_limit.hit(request, "public", 90)
     return await public_data(slug, session)

@@ -1,8 +1,21 @@
 from dataclasses import dataclass
 from datetime import datetime, timedelta
+from time import monotonic
 from uuid import uuid4
 
-from sqlalchemy import and_, case, exists, insert, or_, select, update
+from sqlalchemy import (
+    DateTime,
+    Uuid,
+    and_,
+    case,
+    column,
+    exists,
+    insert,
+    or_,
+    select,
+    update,
+    values,
+)
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from .api import bump
@@ -148,6 +161,7 @@ async def append_event(session, wid, iid, kind, at, actor=None, **details):
 
 async def claim(session, limit):
     now = await db_now(session)
+    sampled_clock = monotonic()
     query = (
         select(monitors, *[configs.c[name] for name in CONFIG_FIELDS])
         .join(
@@ -171,16 +185,31 @@ async def claim(session, limit):
     for row in (await session.execute(query)).mappings():
         slot = latest_slot(row.next_due_at, now, row.interval_s)
         token = uuid4()
+        claimed.append(
+            {
+                **row,
+                "lease_token": token,
+                "claimed_slot": slot,
+                "claimed_at": now,
+                "claim_clock": sampled_clock,
+            }
+        )
+    if claimed:
+        leases = values(
+            column("monitor_id", Uuid),
+            column("token", Uuid),
+            column("slot", DateTime(timezone=True)),
+            name="leases",
+        ).data([(job["id"], job["lease_token"], job["claimed_slot"]) for job in claimed])
         await session.execute(
             update(monitors)
-            .where(monitors.c.id == row.id)
+            .where(monitors.c.id == leases.c.monitor_id)
             .values(
-                lease_token=token,
+                lease_token=leases.c.token,
                 lease_expires_at=now + timedelta(seconds=30),
-                claimed_slot=slot,
+                claimed_slot=leases.c.slot,
             )
         )
-        claimed.append({**row, "lease_token": token, "claimed_slot": slot})
     return claimed
 
 

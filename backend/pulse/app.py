@@ -119,6 +119,7 @@ def create_app(settings=None):
     app.state.signing_key = settings.secret.get_secret_value() or secrets.token_hex(32)
     app.state.problem = problem
     app.state.hash_limiter = anyio.CapacityLimiter(2)
+    app.add_middleware(BodyLimitMiddleware)
 
     @app.middleware("http")
     async def request_guard(request, call_next):
@@ -132,6 +133,19 @@ def create_app(settings=None):
             and not (request.method in {"GET", "HEAD"} and path.startswith(PREFIX + "/public/"))
         ):
             response = problem(request, 404, "not_found")
+        elif not local and path.startswith("/_fixture"):
+            if path not in {"/_fixture/healthy", "/_fixture/cycle"} or request.method not in {
+                "GET",
+                "HEAD",
+            }:
+                response = problem(request, 404, "not_found")
+            else:
+                try:
+                    app.state.rate_limit.hit(request, "fixture", 90)
+                except HTTPException as exc:
+                    response = problem(request, exc.status_code, exc.detail, headers=exc.headers)
+                else:
+                    response = await call_next(request)
         else:
             response = await call_next(request)
         response.headers["X-Request-ID"] = request.state.request_id
@@ -147,11 +161,13 @@ def create_app(settings=None):
         )
         return response
 
-    app.add_middleware(BodyLimitMiddleware)
-
     @app.exception_handler(StarletteHTTPException)
     async def http_error(request, exc):
-        code = exc.detail if isinstance(exc.detail, str) else "request_failed"
+        code = (
+            "_".join(exc.detail.lower().split())
+            if isinstance(exc.detail, str)
+            else "request_failed"
+        )
         return problem(request, exc.status_code, code, headers=exc.headers)
 
     @app.exception_handler(RequestValidationError)
@@ -179,6 +195,32 @@ def create_app(settings=None):
 
     for router in (auth.router, resources.router, views.router, events.router):
         app.include_router(router, prefix=PREFIX)
+    if local:
+        generate_openapi = app.openapi
+
+        def document_browser_writes():
+            schema = generate_openapi()
+            for path, operations in schema["paths"].items():
+                if not path.startswith(PREFIX) or path in {
+                    f"{PREFIX}/auth/login",
+                    f"{PREFIX}/auth/register",
+                }:
+                    continue
+                for method in {"post", "put", "patch", "delete"} & operations.keys():
+                    parameters = operations[method].setdefault("parameters", [])
+                    if not any(item.get("name") == "X-CSRF-Token" for item in parameters):
+                        parameters.append(
+                            {
+                                "name": "X-CSRF-Token",
+                                "in": "header",
+                                "required": True,
+                                "description": "Value of the pulse_csrf cookie issued after sign-in.",
+                                "schema": {"type": "string"},
+                            }
+                        )
+            return schema
+
+        app.openapi = document_browser_writes
     if settings.serve_fixture:
         app.mount("/_fixture", fixture)
     if settings.frontend_dir:

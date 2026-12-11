@@ -2,6 +2,8 @@
 
 Pulse monitors approved HTTP endpoints and turns scheduled observations into outage and recovery timelines. A durable PostgreSQL schedule coordinates independent async workers. Availability reports show how much evidence Pulse had for the selected window.
 
+[Try the public portfolio replay](https://lakshmishshetty03.github.io/pulse-api-monitoring/) · [Continuous integration](https://github.com/lakshmishshetty03/pulse-api-monitoring/actions/workflows/ci.yml)
+
 ## Run locally
 
 Use Docker Desktop in Linux-container mode and run these commands in PowerShell from the repository root.
