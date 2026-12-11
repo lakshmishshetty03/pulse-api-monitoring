@@ -1,0 +1,22 @@
+import { defineConfig } from "vite"
+import react from "@vitejs/plugin-react"
+
+export default defineConfig({
+  plugins: [react()],
+  base: "./",
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (/node_modules\/(recharts|victory-vendor|d3-|react-redux|@reduxjs|reselect|immer)/.test(id)) {
+            return "metrics"
+          }
+        },
+      },
+    },
+  },
+  server: {
+    host: "localhost",
+    proxy: {"/api": "http://127.0.0.1:8000"},
+  },
+})

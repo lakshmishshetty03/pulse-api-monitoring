@@ -1,0 +1,1 @@
+"""Pulse local monitoring application."""

@@ -1,0 +1,71 @@
+x-pulse: &pulse
+  image: pulse-local
+  build: .
+  environment: &pulse-env
+    PULSE_DATABASE_URL: postgresql+psycopg://pulse:pulse_local@postgres:5432/pulse
+    PULSE_SECRET: ${PULSE_SECRET:-}
+    PULSE_ORIGIN: http://localhost:8080
+    PULSE_FIXTURE_ORIGIN: http://fixture:8000
+    PULSE_MAILPIT_ENABLED: "true"
+    PULSE_MAILPIT_HOST: mailpit
+  init: true
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: pulse
+      POSTGRES_PASSWORD: pulse_local
+      POSTGRES_DB: pulse
+    ports:
+      - "127.0.0.1:54329:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U pulse -d pulse"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+  migrate:
+    <<: *pulse
+    command: ["alembic", "upgrade", "head"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+  fixture:
+    <<: *pulse
+    command: ["uvicorn", "pulse.fixture:app", "--host", "0.0.0.0", "--port", "8000", "--no-access-log"]
+    restart: unless-stopped
+  api:
+    <<: *pulse
+    ports:
+      - "127.0.0.1:8080:8000"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/health/ready', timeout=4)"]
+      interval: 5s
+      timeout: 5s
+      retries: 8
+  worker:
+    <<: *pulse
+    command: ["python", "-m", "pulse.worker"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      fixture:
+        condition: service_started
+    restart: unless-stopped
+    stop_grace_period: 20s
+  mailpit:
+    image: axllent/mailpit:v1.27
+    ports:
+      - "127.0.0.1:8025:8025"
+    environment:
+      MP_MAX_MESSAGES: 200
+    restart: unless-stopped
+
+volumes:
+  postgres_data:

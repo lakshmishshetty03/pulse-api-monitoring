@@ -1,0 +1,17 @@
+.env
+.env.*
+!.env.example
+.venv/
+.uv-cache/
+.uv-python/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+node_modules/
+dist/
+playwright-report/
+test-results/
+backups/
+*.pyc
+frontend/dist-replay/
