@@ -4,7 +4,7 @@ x-pulse: &pulse
   environment: &pulse-env
     PULSE_DATABASE_URL: postgresql+psycopg://pulse:pulse_local@postgres:5432/pulse
     PULSE_SECRET: ${PULSE_SECRET:-}
-    PULSE_ORIGIN: http://localhost:8080
+    PULSE_ORIGIN: http://localhost:${PULSE_WEB_PORT:-8080}
     PULSE_FIXTURE_ORIGIN: http://fixture:8000
     PULSE_MAILPIT_ENABLED: "true"
     PULSE_MAILPIT_HOST: mailpit
@@ -39,7 +39,7 @@ services:
   api:
     <<: *pulse
     ports:
-      - "127.0.0.1:8080:8000"
+      - "127.0.0.1:${PULSE_WEB_PORT:-8080}:8000"
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -62,7 +62,7 @@ services:
   mailpit:
     image: axllent/mailpit:v1.27
     ports:
-      - "127.0.0.1:8025:8025"
+      - "127.0.0.1:${PULSE_MAILPIT_WEB_PORT:-18025}:8025"
     environment:
       MP_MAX_MESSAGES: 200
     restart: unless-stopped

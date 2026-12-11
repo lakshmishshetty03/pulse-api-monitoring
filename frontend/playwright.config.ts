@@ -7,7 +7,7 @@ export default defineConfig({
   expect: {timeout: 10_000},
   use: {
     ...devices["Desktop Chrome"],
-    baseURL: localStack ? "http://localhost:8080" : "http://localhost:4173",
+    baseURL: localStack ? "http://localhost:" + (process.env.PULSE_WEB_PORT ?? "8080") : "http://localhost:4173",
     trace: "retain-on-failure",
   },
   workers: 1,

@@ -1,0 +1,55 @@
+name: Benchmark controlled monitoring
+
+on:
+  workflow_dispatch:
+    inputs:
+      duration:
+        type: number
+        description: Run duration in seconds, between 60 and 1800
+        default: 120
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  benchmark:
+    if: github.event.repository.visibility == 'public'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: pulse
+          POSTGRES_PASSWORD: benchmark_local
+          POSTGRES_DB: pulse_benchmark
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U pulse -d pulse_benchmark"
+          --health-interval 5s --health-timeout 3s --health-retries 15
+    env:
+      PULSE_DATABASE_URL: postgresql+psycopg://pulse:benchmark_local@127.0.0.1:5432/pulse_benchmark
+      PULSE_BENCHMARK_SECONDS: ${{ inputs.duration }}
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --locked
+      - run: uv run alembic upgrade head
+      - name: Benchmark 100 local fixtures
+        shell: bash
+        run: |
+          if [[ ! "$PULSE_BENCHMARK_SECONDS" =~ ^[0-9]+$ ]] || (( PULSE_BENCHMARK_SECONDS < 60 || PULSE_BENCHMARK_SECONDS > 1800 )); then
+            echo 'Duration must be an integer between 60 and 1800.'
+            exit 1
+          fi
+          uv run python -m pulse.benchmark --monitors 100 --readers 10 --seconds "$PULSE_BENCHMARK_SECONDS" | tee benchmark.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pulse-benchmark
+          path: backend/benchmark.json
+          retention-days: 7
